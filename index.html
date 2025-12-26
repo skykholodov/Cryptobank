@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <title>CryptoBank — Demo</title>
+  <style>
+    body{font-family:system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif;margin:24px;max-width:980px}
+    .row{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+    .card{border:1px solid #ddd;border-radius:12px;padding:14px;flex:1;min-width:280px}
+    input,select,button{padding:10px;border-radius:10px;border:1px solid #ccc;font-size:14px}
+    button{cursor:pointer}
+    pre{white-space:pre-wrap;word-break:break-word;background:#fafafa;border:1px solid #eee;border-radius:10px;padding:10px}
+    .muted{color:#666;font-size:13px}
+  </style>
+</head>
+<body>
+  <h1>CryptoBank — веб‑панель (демо)</h1>
+  <p class="muted">Укажи URL бэкенда и тестируй эндпоинты.</p>
+
+  <div class="card">
+    <div class="row">
+      <input id="apiUrl" style="flex:1" placeholder="Backend URL, например http://localhost:3000"/>
+      <button id="save">Сохранить</button>
+    </div>
+    <p class="muted">URL сохраняется в localStorage.</p>
+  </div>
+
+  <div class="row" style="margin-top:12px">
+    <div class="card">
+      <h2>Баланс</h2>
+      <button id="btnBalance">GET /wallet/balance</button>
+      <pre id="outBalance"></pre>
+    </div>
+
+    <div class="card">
+      <h2>Тикер</h2>
+      <div class="row">
+        <input id="symbol" value="BTC/USDT"/>
+        <button id="btnTicker">GET /market/ticker/:symbol</button>
+      </div>
+      <pre id="outTicker"></pre>
+    </div>
+
+    <div class="card">
+      <h2>Сделка</h2>
+      <div class="row">
+        <input id="tSymbol" value="BTC/USDT"/>
+        <select id="tType"><option value="market">market</option><option value="limit">limit</option></select>
+        <select id="tSide"><option value="buy">buy</option><option value="sell">sell</option></select>
+        <input id="tAmount" type="number" step="0.00000001" value="0.001"/>
+        <input id="tPrice" type="number" step="0.01" placeholder="price (limit)"/>
+        <button id="btnTrade">POST /trade/execute</button>
+      </div>
+      <pre id="outTrade"></pre>
+    </div>
+  </div>
+
+  <div class="card" style="margin-top:12px">
+    <h2>Gateway</h2>
+    <div class="row">
+      <input id="gCurrency" value="BTC"/>
+      <input id="gPlatform" value="BTC"/>
+      <button id="btnDeposit">GET /gateway/deposit</button>
+    </div>
+    <div class="row" style="margin-top:10px">
+      <input id="gToAddr" placeholder="withdraw address" style="flex:1"/>
+      <button id="btnWithdraw">GET /gateway/withdraw</button>
+      <button id="btnMovements">GET /gateway/movements</button>
+    </div>
+    <pre id="outGateway"></pre>
+    <p class="muted">Gateway обычно требует access_token (получается твоим бэкендом).</p>
+  </div>
+
+<script>
+  const $ = (id) => document.getElementById(id);
+  const key = 'cryptobank_api_url';
+  const getBase = () => (localStorage.getItem(key) || '').replace(/\/$/, '');
+  const setBase = (v) => localStorage.setItem(key, (v||'').trim().replace(/\/$/, ''));
+
+  $('apiUrl').value = getBase();
+  $('save').onclick = () => { setBase($('apiUrl').value); alert('Сохранено'); };
+
+  async function api(path, opts={}){
+    const base = getBase();
+    if(!base) throw new Error('Укажи Backend URL и нажми «Сохранить».');
+    const res = await fetch(base + path, {
+      headers: { 'Content-Type': 'application/json', ...(opts.headers||{}) },
+      ...opts
+    });
+    const txt = await res.text();
+    try { return JSON.parse(txt); } catch { return { status: res.status, raw: txt }; }
+  }
+
+  $('btnBalance').onclick = async () => {
+    $('outBalance').textContent = '...';
+    try { $('outBalance').textContent = JSON.stringify(await api('/wallet/balance'), null, 2); }
+    catch(e){ $('outBalance').textContent = e.message; }
+  };
+
+  $('btnTicker').onclick = async () => {
+    $('outTicker').textContent = '...';
+    const sym = encodeURIComponent($('symbol').value.trim());
+    try { $('outTicker').textContent = JSON.stringify(await api('/market/ticker/' + sym), null, 2); }
+    catch(e){ $('outTicker').textContent = e.message; }
+  };
+
+  $('btnTrade').onclick = async () => {
+    $('outTrade').textContent = '...';
+    const payload = {
+      symbol: $('tSymbol').value.trim(),
+      type: $('tType').value,
+      side: $('tSide').value,
+      amount: Number($('tAmount').value),
+      price: $('tPrice').value ? Number($('tPrice').value) : undefined
+    };
+    try { $('outTrade').textContent = JSON.stringify(await api('/trade/execute', { method:'POST', body: JSON.stringify(payload)}), null, 2); }
+    catch(e){ $('outTrade').textContent = e.message; }
+  };
+
+  $('btnDeposit').onclick = async () => {
+    $('outGateway').textContent = '...';
+    const c = encodeURIComponent($('gCurrency').value.trim());
+    const p = encodeURIComponent($('gPlatform').value.trim());
+    try { $('outGateway').textContent = JSON.stringify(await api(`/gateway/deposit/${c}/${p}`), null, 2); }
+    catch(e){ $('outGateway').textContent = e.message; }
+  };
+
+  $('btnWithdraw').onclick = async () => {
+    $('outGateway').textContent = '...';
+    const c = encodeURIComponent($('gCurrency').value.trim());
+    const p = encodeURIComponent($('gPlatform').value.trim());
+    const a = encodeURIComponent($('gToAddr').value.trim());
+    try { $('outGateway').textContent = JSON.stringify(await api(`/gateway/withdraw/${c}/${a}/${p}`), null, 2); }
+    catch(e){ $('outGateway').textContent = e.message; }
+  };
+
+  $('btnMovements').onclick = async () => {
+    $('outGateway').textContent = '...';
+    try { $('outGateway').textContent = JSON.stringify(await api('/gateway/movements'), null, 2); }
+    catch(e){ $('outGateway').textContent = e.message; }
+  };
+</script>
+</body>
+</html>
